@@ -1,0 +1,242 @@
+PharmacyOS Database ERD
+
+Version: 0.1
+Status: Initial Design
+Database: PostgreSQL
+
+Purpose
+
+Define the initial relational database structure for PharmacyOS, including patient management, prescriptions, medication inventory, insurance simulation, dispensing, billing, and audit tracking.
+
+All records will use synthetic demonstration data.
+
+Database Relationships
+
+erDiagram
+
+    EMPLOYEES {
+        uuid id PK
+        string first_name
+        string last_name
+        string email UK
+        string password_hash
+        string role
+        boolean is_active
+        timestamp created_at
+    }
+
+    PATIENTS {
+        uuid id PK
+        string first_name
+        string last_name
+        date date_of_birth
+        string phone
+        string address
+        timestamp created_at
+    }
+
+    PRESCRIBERS {
+        uuid id PK
+        string first_name
+        string last_name
+        string license_number
+        string phone
+        string address
+    }
+
+    MEDICATIONS {
+        uuid id PK
+        string name
+        string generic_name
+        string ndc
+        string strength
+        string dosage_form
+        string manufacturer
+        boolean is_active
+    }
+
+    PRESCRIPTIONS {
+        uuid id PK
+        uuid patient_id FK
+        uuid prescriber_id FK
+        uuid medication_id FK
+        uuid created_by FK
+        string prescription_number
+        integer quantity_authorized
+        integer refills_authorized
+        string directions
+        date written_date
+        date expiration_date
+        string status
+        timestamp created_at
+    }
+
+    INVENTORY_LOTS {
+        uuid id PK
+        uuid medication_id FK
+        string lot_number
+        date expiration_date
+        integer quantity_on_hand
+        integer quantity_reserved
+        decimal acquisition_cost
+        timestamp received_at
+    }
+
+    INVENTORY_TRANSACTIONS {
+        uuid id PK
+        uuid lot_id FK
+        uuid employee_id FK
+        uuid dispensing_id FK
+        string transaction_type
+        integer quantity_change
+        string reason
+        timestamp created_at
+    }
+
+    INSURANCE_PLANS {
+        uuid id PK
+        string payer_name
+        string plan_name
+        string bin
+        string pcn
+        string group_number
+        boolean is_active
+    }
+
+    PATIENT_INSURANCE {
+        uuid id PK
+        uuid patient_id FK
+        uuid insurance_plan_id FK
+        string member_id
+        string relationship
+        date effective_date
+        date termination_date
+        boolean is_primary
+    }
+
+    DISPENSINGS {
+        uuid id PK
+        uuid prescription_id FK
+        uuid dispensed_by FK
+        uuid verified_by FK
+        integer quantity_dispensed
+        string status
+        timestamp prepared_at
+        timestamp verified_at
+        timestamp dispensed_at
+    }
+
+    INSURANCE_CLAIMS {
+        uuid id PK
+        uuid dispensing_id FK
+        uuid patient_insurance_id FK
+        decimal submitted_amount
+        decimal approved_amount
+        decimal patient_copay
+        string status
+        string rejection_reason
+        timestamp submitted_at
+        timestamp adjudicated_at
+    }
+
+    INVOICES {
+        uuid id PK
+        uuid dispensing_id FK
+        decimal medication_cost
+        decimal insurance_paid
+        decimal patient_copay
+        decimal total_paid
+        decimal balance
+        string status
+        timestamp created_at
+    }
+
+    PAYMENTS {
+        uuid id PK
+        uuid invoice_id FK
+        uuid employee_id FK
+        decimal amount
+        string payment_method
+        string status
+        timestamp paid_at
+    }
+
+    AUDIT_EVENTS {
+        uuid id PK
+        uuid employee_id FK
+        string entity_type
+        uuid entity_id
+        string action
+        string details
+        timestamp occurred_at
+    }
+
+    PATIENTS ||--o{ PRESCRIPTIONS : owns
+    PRESCRIBERS ||--o{ PRESCRIPTIONS : authorizes
+    MEDICATIONS ||--o{ PRESCRIPTIONS : prescribed
+    EMPLOYEES ||--o{ PRESCRIPTIONS : enters
+
+    MEDICATIONS ||--o{ INVENTORY_LOTS : stocked_in
+    INVENTORY_LOTS ||--o{ INVENTORY_TRANSACTIONS : records
+    EMPLOYEES ||--o{ INVENTORY_TRANSACTIONS : performs
+
+    PATIENTS ||--o{ PATIENT_INSURANCE : enrolled_in
+    INSURANCE_PLANS ||--o{ PATIENT_INSURANCE : provides
+
+    PRESCRIPTIONS ||--o{ DISPENSINGS : fulfilled_by
+    EMPLOYEES ||--o{ DISPENSINGS : prepares
+    EMPLOYEES ||--o{ DISPENSINGS : verifies
+
+    DISPENSINGS ||--o{ INSURANCE_CLAIMS : submitted_as
+    PATIENT_INSURANCE ||--o{ INSURANCE_CLAIMS : covers
+
+    DISPENSINGS ||--o| INVOICES : billed_through
+    INVOICES ||--o{ PAYMENTS : receives
+    EMPLOYEES ||--o{ PAYMENTS : processes
+
+    DISPENSINGS ||--o{ INVENTORY_TRANSACTIONS : consumes_stock
+    EMPLOYEES ||--o{ AUDIT_EVENTS : generates
+
+Important Database Rules
+
+Every primary key uses UUID identifiers.
+
+Employee email addresses must be unique.
+
+Prescription numbers must be unique within the pharmacy.
+
+Inventory quantities cannot become negative.
+
+Expired inventory cannot be dispensed.
+
+Dispensing requires pharmacist verification.
+
+A dispensing transaction must update inventory atomically.
+
+Insurance claims must retain their adjudication results.
+
+Financial records must preserve transaction history.
+
+Audit events must be protected against unauthorized modification.
+
+Important Design Decisions
+
+A prescription can have multiple dispensing records because refills are possible.
+
+Each dispensing can consume inventory from multiple lots.
+
+Each inventory transaction records an individual stock movement.
+
+Insurance enrollment is separated from the patient record.
+
+Insurance claims are associated with individual dispensing transactions.
+
+Billing is associated with dispensing rather than the prescription itself.
+
+Scope Limitations
+
+Insurance adjudication is simulated.
+
+The system will not make clinical decisions, provide medication recommendations, or process real insurance claims.
+
+This ERD is a preliminary logical model. Physical PostgreSQL constraints, indexes, and migration details will be established before implementation.
