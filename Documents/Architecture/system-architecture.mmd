@@ -1,0 +1,61 @@
+flowchart TB
+
+    subgraph Frontend["Frontend Layer"]
+        UI["React + TypeScript"]
+        Dashboard["Dashboard"]
+        PatientUI["Patient Management"]
+        PrescriptionUI["Prescription Management"]
+        InventoryUI["Inventory Management"]
+        DispensingUI["Dispensing Interface"]
+    end
+
+    subgraph Backend["Backend - FastAPI"]
+        API["REST API / v1"]
+        Auth["Authentication & Authorization"]
+
+        subgraph Application["Application Layer"]
+            PatientService["Patient Service"]
+            PrescriptionService["Prescription Service"]
+            InventoryService["Inventory Service"]
+            InsuranceService["Insurance Simulator"]
+            DispensingService["Dispensing Service"]
+            BillingService["Billing Service"]
+        end
+
+        subgraph Domain["Domain Layer"]
+            Entities["Domain Entities"]
+            Rules["Business Rules"]
+            Events["Domain Events"]
+        end
+
+        subgraph Infrastructure["Infrastructure Layer"]
+            Repositories["Repository Implementations"]
+            ORM["SQLAlchemy"]
+            Audit["Audit Logging"]
+        end
+    end
+
+    subgraph Database["Database Layer"]
+        PostgreSQL[("PostgreSQL")]
+    end
+
+    UI --> API
+    Dashboard --> UI
+    PatientUI --> UI
+    PrescriptionUI --> UI
+    InventoryUI --> UI
+    DispensingUI --> UI
+
+    API --> Auth
+    API --> Application
+
+    Application --> Domain
+    Application --> Repositories
+    Domain --> Entities
+    Domain --> Rules
+    Domain --> Events
+
+    Repositories --> ORM
+    ORM --> PostgreSQL
+    Application --> Audit
+    Audit --> PostgreSQL

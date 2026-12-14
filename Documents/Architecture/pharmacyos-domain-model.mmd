@@ -1,0 +1,126 @@
+classDiagram
+direction TB
+
+class Employee {
+    +UUID id
+    +String first_name
+    +String last_name
+    +String email
+    +String password_hash
+    +EmployeeRole role
+    +Boolean is_active
+    +authenticate()
+    +deactivate()
+}
+
+class Patient {
+    +UUID id
+    +String first_name
+    +String last_name
+    +Date date_of_birth
+    +String phone
+    +String address
+    +DateTime created_at
+    +update_information()
+}
+
+class Medication {
+    +UUID id
+    +String name
+    +String generic_name
+    +String ndc
+    +String strength
+    +String dosage_form
+    +String manufacturer
+    +Boolean is_active
+}
+
+class Prescription {
+    +UUID id
+    +UUID patient_id
+    +UUID medication_id
+    +String prescriber_name
+    +String prescription_number
+    +Integer quantity
+    +String directions
+    +Date written_date
+    +Date expiration_date
+    +PrescriptionStatus status
+    +validate()
+    +update_status()
+}
+
+class InventoryLot {
+    +UUID id
+    +UUID medication_id
+    +String lot_number
+    +Date expiration_date
+    +Integer quantity_on_hand
+    +Integer quantity_reserved
+    +update_quantity()
+    +is_expired()
+}
+
+class InsurancePlan {
+    +UUID id
+    +String payer_name
+    +String plan_name
+    +String bin
+    +String pcn
+    +String group_number
+}
+
+class InsuranceClaim {
+    +UUID id
+    +UUID prescription_id
+    +UUID insurance_plan_id
+    +Decimal submitted_amount
+    +Decimal approved_amount
+    +Decimal patient_copay
+    +ClaimStatus status
+    +String rejection_reason
+    +adjudicate()
+}
+
+class DispensingRecord {
+    +UUID id
+    +UUID prescription_id
+    +UUID pharmacist_id
+    +Integer quantity_dispensed
+    +DateTime dispensed_at
+    +String verification_status
+    +verify()
+    +complete_dispensing()
+}
+
+class AuditEvent {
+    +UUID id
+    +UUID employee_id
+    +String entity_type
+    +UUID entity_id
+    +String action
+    +DateTime occurred_at
+    +String details
+}
+
+class Invoice {
+    +UUID id
+    +UUID prescription_id
+    +Decimal medication_cost
+    +Decimal insurance_paid
+    +Decimal patient_copay
+    +Decimal amount_paid
+    +PaymentStatus status
+    +calculate_balance()
+    +record_payment()
+}
+
+Patient "1" --> "0..*" Prescription : has
+Medication "1" --> "0..*" Prescription : prescribed
+Medication "1" --> "0..*" InventoryLot : stocked in
+Prescription "1" --> "0..*" InsuranceClaim : submitted as
+InsurancePlan "1" --> "0..*" InsuranceClaim : processes
+Prescription "1" --> "0..1" DispensingRecord : results in
+Employee "1" --> "0..*" DispensingRecord : verifies
+Prescription "1" --> "0..1" Invoice : billed through
+Employee "1" --> "0..*" AuditEvent : generates
