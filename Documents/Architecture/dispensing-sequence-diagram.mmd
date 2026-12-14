@@ -1,0 +1,114 @@
+PharmacyOS — Dispensing Sequence Diagram
+
+Version: 0.1
+Status: Initial Design
+
+Purpose
+
+Describe the interactions between pharmacy employees, application services, inventory, insurance simulation, pharmacist verification, and the database during prescription dispensing.
+
+Dispensing Workflow
+
+sequenceDiagram
+    autonumber
+
+    actor Employee
+    participant UI as React Frontend
+    participant API as FastAPI
+    participant PS as Prescription Service
+    participant IS as Inventory Service
+    participant INS as Insurance Simulator
+    participant DS as Dispensing Service
+    actor Pharmacist
+    participant DB as PostgreSQL
+    participant AUD as Audit Service
+
+    Employee->>UI: Select patient
+    UI->>API: Request patient information
+    API->>DB: Retrieve patient
+    DB-->>API: Patient information
+    API-->>UI: Return patient profile
+
+    Employee->>UI: Select prescription
+    UI->>API: Request prescription details
+    API->>PS: Retrieve prescription
+    PS->>DB: Load prescription
+    DB-->>PS: Prescription data
+    PS-->>API: Prescription details
+    API-->>UI: Display prescription
+
+    Employee->>UI: Start dispensing workflow
+    UI->>API: Create dispensing request
+    API->>PS: Validate prescription eligibility
+
+    PS->>DB: Check prescription status and refills
+    DB-->>PS: Prescription eligibility data
+
+    alt Prescription invalid
+        PS-->>API: Reject request
+        API-->>UI: Display validation errors
+    else Prescription eligible
+        PS-->>API: Validation successful
+
+        API->>IS: Check available inventory
+        IS->>DB: Retrieve available inventory lots
+        DB-->>IS: Inventory quantities and expiration dates
+        IS-->>API: Inventory availability
+
+        alt Inventory unavailable
+            API-->>UI: Display insufficient inventory
+        else Inventory available
+            API->>INS: Submit simulated insurance claim
+            INS->>DB: Retrieve insurance information
+            DB-->>INS: Insurance plan details
+            INS-->>API: Simulated adjudication result
+
+            alt Claim rejected
+                API-->>UI: Display rejection reason
+            else Claim approved
+                API-->>UI: Display approved amount and copay
+
+                Employee->>UI: Confirm preparation
+                UI->>API: Request prescription preparation
+                API->>DS: Create dispensing record
+                DS->>DB: Save preparation record
+                DB-->>DS: Preparation created
+                DS-->>API: Preparation confirmation
+
+                API-->>UI: Request pharmacist verification
+                Pharmacist->>UI: Review prescription and preparation
+                UI->>API: Submit verification decision
+                API->>DS: Verify dispensing
+
+                alt Verification rejected
+                    DS->>DB: Record verification rejection
+                    DS-->>API: Verification failed
+                    API-->>UI: Return dispensing to review
+                else Verification approved
+                    DS->>DB: Record pharmacist verification
+                    DB-->>DS: Verification saved
+
+                    Employee->>UI: Confirm final dispensing
+                    UI->>API: Complete dispensing request
+
+                    API->>DS: Execute dispensing transaction
+                    DS->>DB: Begin database transaction
+
+                    DS->>IS: Allocate inventory lots
+                    IS->>DB: Record inventory consumption
+
+                    DS->>DB: Save dispensing completion
+                    DS->>DB: Update prescription quantity and status
+                    DS->>DB: Save invoice and payment records
+                    DS->>AUD: Generate audit events
+
+                    DS->>DB: Commit transaction
+                    DB-->>DS: Transaction committed
+
+                    DS-->>API: Dispensing completed
+                    API-->>UI: Display dispensing confirmation
+                    UI-->>Employee: Show completed prescription
+                end
+            end
+        end
+    end
