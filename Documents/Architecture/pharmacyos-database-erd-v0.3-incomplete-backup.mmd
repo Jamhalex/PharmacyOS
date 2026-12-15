@@ -1,0 +1,328 @@
+# PharmacyOS Database ERD
+
+**Version:** 0.3  
+**Status:** Draft — Design Review  
+**Database:** PostgreSQL  
+**Architecture:** Single Pharmacy  
+**Data:** Synthetic demonstration data only
+
+---
+
+## 1. Purpose
+
+Define the logical relational database structure for PharmacyOS.
+
+The database supports patient management, prescription authorization, prescription fills, medication catalog management, inventory tracking, simulated insurance adjudication, billing, payments, employee authorization, and audit tracking.
+
+---
+
+## 2. Entity Relationship Diagram
+
+```mermaid
+erDiagram
+
+    EMPLOYEES {
+        uuid id PK
+        string first_name
+        string last_name
+        string email UK
+        string password_hash
+        string role
+        boolean is_active
+        timestamp created_at
+    }
+
+    PATIENTS {
+        uuid id PK
+        string first_name
+        string last_name
+        date date_of_birth
+        string phone
+        string address
+        timestamp created_at
+    }
+
+    PRESCRIBERS {
+        uuid id PK
+        string first_name
+        string last_name
+        string license_number
+        string phone
+        string address
+    }
+
+    MEDICATIONS {
+        uuid id PK
+        string name
+        string generic_name
+        string strength
+        string dosage_form
+        boolean is_active
+    }
+
+    MEDICATION_PRODUCTS {
+        uuid id PK
+        uuid medication_id FK
+        string brand_name
+        string manufacturer
+        string product_code
+        boolean is_active
+    }
+
+    MEDICATION_PACKAGES {
+        uuid id PK
+        uuid product_id FK
+        string ndc
+        string package_description
+        integer package_quantity
+        string package_unit
+        boolean is_active
+    }
+
+    PRESCRIPTIONS {
+        uuid id PK
+        uuid patient_id FK
+        uuid prescriber_id FK
+        uuid medication_id FK
+        uuid created_by FK
+        string prescription_number
+        integer quantity_authorized
+        integer refills_authorized
+        string directions
+        date written_date
+        date expiration_date
+        string status
+        timestamp created_at
+    }
+
+    DISPENSINGS {
+        uuid id PK
+        uuid prescription_id FK
+        uuid dispensed_by FK
+        uuid verified_by FK
+        integer quantity_dispensed
+        string status
+        timestamp prepared_at
+        timestamp verified_at
+        timestamp dispensed_at
+        timestamp created_at
+    }
+
+    INVENTORY_LOTS {
+        uuid id PK
+        uuid package_id FK
+        string lot_number
+        date expiration_date
+        integer quantity_received
+        integer quantity_on_hand
+        integer quantity_reserved
+        decimal acquisition_cost
+        timestamp received_at
+    }
+
+    DISPENSING_LOT_ALLOCATIONS {
+        uuid id PK
+        uuid dispensing_id FK
+        uuid inventory_lot_id FK
+        integer quantity_allocated
+        timestamp created_at
+    }
+
+    INVENTORY_TRANSACTIONS {
+        uuid id PK
+        uuid lot_id FK
+        uuid employee_id FK
+        uuid dispensing_id FK
+        uuid allocation_id FK
+        string transaction_type
+        integer quantity_change
+        string reason
+        timestamp created_at
+    }
+
+    INSURANCE_PLANS {
+        uuid id PK
+        string payer_name
+        string plan_name
+        string bin
+        string pcn
+        string group_number
+        boolean is_active
+    }
+
+    PATIENT_INSURANCE {
+        uuid id PK
+        uuid patient_id FK
+        uuid insurance_plan_id FK
+        string member_id
+        string relationship
+        date effective_date
+        date termination_date
+        boolean is_primary
+    }
+
+    INSURANCE_CLAIMS {
+        uuid id PK
+        uuid dispensing_id FK
+        uuid patient_insurance_id FK
+        string claim_reference
+        string status
+        timestamp created_at
+    }
+
+    INSURANCE_CLAIM_ATTEMPTS {
+        uuid id PK
+        uuid insurance_claim_id FK
+        integer attempt_number
+        decimal submitted_amount
+        decimal approved_amount
+        decimal patient_copay
+        string response_status
+        string rejection_reason
+        timestamp submitted_at
+        timestamp adjudicated_at
+    }
+
+    INVOICES {
+        uuid id PK
+        uuid dispensing_id FK
+        decimal medication_cost
+        decimal insurance_paid
+        decimal patient_copay
+        decimal total_amount
+        decimal balance
+        string status
+        timestamp created_at
+    }
+
+    PAYMENTS {
+        uuid id PK
+        uuid invoice_id FK
+        uuid employee_id FK
+        decimal amount
+        string payment_method
+        string status
+        timestamp paid_at
+    }
+
+    PAYMENT_ADJUSTMENTS {
+        uuid id PK
+        uuid payment_id FK
+        uuid invoice_id FK
+        uuid employee_id FK
+        string adjustment_type
+        decimal amount
+        string reason
+        timestamp created_at
+    }
+
+    IDEMPOTENCY_RECORDS {
+        uuid id PK
+        string operation_scope
+        string idempotency_key
+        string request_hash
+        string operation_status
+        string response_reference
+        timestamp created_at
+        timestamp completed_at
+    }
+
+    AUDIT_EVENTS {
+        uuid id PK
+        uuid employee_id FK
+        string actor_type
+        string entity_type
+        uuid entity_id
+        string action
+        string details
+        timestamp occurred_at
+    }
+
+    PATIENTS ||--o{ PRESCRIPTIONS : owns
+    PRESCRIBERS ||--o{ PRESCRIPTIONS : authorizes
+    MEDICATIONS ||--o{ PRESCRIPTIONS : prescribed
+    EMPLOYEES ||--o{ PRESCRIPTIONS : enters
+
+    MEDICATIONS ||--o{ MEDICATION_PRODUCTS : has_products
+    MEDICATION_PRODUCTS ||--o{ MEDICATION_PACKAGES : sold_as
+
+    PRESCRIPTIONS ||--o{ DISPENSINGS : fulfilled_by
+    EMPLOYEES ||--o{ DISPENSINGS : prepares
+    EMPLOYEES ||--o{ DISPENSINGS : verifies
+
+    MEDICATION_PACKAGES ||--o{ INVENTORY_LOTS : stocked_in
+    INVENTORY_LOTS ||--o{ DISPENSING_LOT_ALLOCATIONS : allocated_from
+    DISPENSINGS ||--o{ DISPENSING_LOT_ALLOCATIONS : consumes
+
+    INVENTORY_LOTS ||--o{ INVENTORY_TRANSACTIONS : records
+    DISPENSINGS ||--o{ INVENTORY_TRANSACTIONS : generates
+    EMPLOYEES ||--o{ INVENTORY_TRANSACTIONS : performs
+
+    PATIENTS ||--o{ PATIENT_INSURANCE : enrolled_in
+    INSURANCE_PLANS ||--o{ PATIENT_INSURANCE : provides
+
+    DISPENSINGS ||--o{ INSURANCE_CLAIMS : billed_to
+    PATIENT_INSURANCE ||--o{ INSURANCE_CLAIMS : covers
+    INSURANCE_CLAIMS ||--o{ INSURANCE_CLAIM_ATTEMPTS : submitted_as
+
+    DISPENSINGS ||--o| INVOICES : billed_through
+    INVOICES ||--o{ PAYMENTS : receives
+    PAYMENTS ||--o{ PAYMENT_ADJUSTMENTS : adjusted_by
+    INVOICES ||--o{ PAYMENT_ADJUSTMENTS : records
+
+    EMPLOYEES ||--o{ PAYMENTS : processes
+    EMPLOYEES ||--o{ PAYMENT_ADJUSTMENTS : processes
+
+    EMPLOYEES ||--o{ AUDIT_EVENTS : generates
+```
+
+---
+
+## 3. Core Design Principles
+
+### 3.1 Medication Catalog Separation
+
+PharmacyOS distinguishes four different concepts:
+
+- **MEDICATIONS:** The medication concept, including its generic identity, strength, and dosage form.
+- **MEDICATION_PRODUCTS:** A specific marketed product associated with a manufacturer.
+- **MEDICATION_PACKAGES:** A specific package configuration and its National Drug Code (NDC).
+- **INVENTORY_LOTS:** Physical batches of packages received by the pharmacy.
+
+A medication concept may have multiple marketed products.
+
+A product may have multiple package configurations.
+
+Each package belongs to one product.
+
+Each inventory lot references the actual package received.
+
+NDC values must be stored as strings to preserve leading zeros.
+
+NDC is a package-level identifier and must not be treated as a universal medication identity.
+
+### 3.2 Prescription and Dispensing Separation
+
+A prescription represents authorization from a prescriber.
+
+A dispensing represents an individual fill performed by the pharmacy.
+
+One prescription may have multiple dispensing records.
+
+The prescription stores the authorized quantity and refill allowance. Dispensing records preserve the quantities actually supplied.
+
+The prescription references the medication concept, not a specific manufacturer or inventory lot.
+
+The actual inventory package used is determined during fulfillment through inventory lot allocations.
+
+The total quantity dispensed must be calculated from completed dispensing records rather than trusted as an independently editable value.
+
+### 3.3 Inventory Traceability
+
+Inventory lots represent physical medication batches associated with specific packages.
+
+Every dispensing must identify the inventory lots used to fulfill it.
+
+The DISPENSING_LOT_ALLOCATIONS table provides this relationship.
+
+A single dispensing may consume multiple lots,

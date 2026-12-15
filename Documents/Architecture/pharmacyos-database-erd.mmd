@@ -1,18 +1,37 @@
-PharmacyOS Database ERD
+# PharmacyOS Database ERD
 
-Version: 0.2
-Status: Draft — Design Review
-Database: PostgreSQL
-Architecture: Single Pharmacy
-Data: Synthetic demonstration data only
+**Version:** 0.4
+**Status:** Draft — Design Review
+**Database:** PostgreSQL
+**Architecture:** Single Pharmacy
+**Data:** Synthetic demonstration data only
 
-1. Purpose
+---
+
+## 1. Purpose
 
 Define the logical relational database structure for PharmacyOS.
 
-The database supports patient management, prescription authorization, prescription fills, medication inventory, simulated insurance adjudication, billing, payments, employee authorization, and audit tracking.
+The database supports:
 
-2. Entity Relationship Diagram
+- Patient management.
+- Prescriber management.
+- Medication catalog management.
+- Prescription authorization.
+- Prescription dispensing.
+- Inventory and lot tracking.
+- Simulated insurance adjudication.
+- Billing and payments.
+- Employee authorization.
+- Audit tracking.
+- Idempotent financial and inventory operations.
+
+This document defines the logical database model. Physical PostgreSQL implementation details will be established through the database constraints specification and subsequent migrations.
+
+---
+
+## 2. Entity Relationship Diagram
+
 ```mermaid
 erDiagram
 
@@ -24,7 +43,7 @@ erDiagram
         string password_hash
         string role
         boolean is_active
-        timestamp created_at
+        timestamptz created_at
     }
 
     PATIENTS {
@@ -34,7 +53,7 @@ erDiagram
         date date_of_birth
         string phone
         string address
-        timestamp created_at
+        timestamptz created_at
     }
 
     PRESCRIBERS {
@@ -50,10 +69,29 @@ erDiagram
         uuid id PK
         string name
         string generic_name
-        string ndc
         string strength
         string dosage_form
+        string dispensing_unit
+        boolean is_active
+    }
+
+    MEDICATION_PRODUCTS {
+        uuid id PK
+        uuid medication_id FK
+        string brand_name
         string manufacturer
+        string product_code
+        boolean is_active
+    }
+
+    MEDICATION_PACKAGES {
+        uuid id PK
+        uuid product_id FK
+        string ndc
+        string package_description
+        decimal package_quantity
+        string package_unit
+        decimal dispensing_units_per_package
         boolean is_active
     }
 
@@ -64,46 +102,50 @@ erDiagram
         uuid medication_id FK
         uuid created_by FK
         string prescription_number
-        integer quantity_authorized
+        decimal quantity_authorized
         integer refills_authorized
         string directions
         date written_date
         date expiration_date
         string status
-        timestamp created_at
+        timestamptz created_at
     }
 
     DISPENSINGS {
         uuid id PK
         uuid prescription_id FK
-        uuid dispensed_by FK
+        uuid prepared_by FK
         uuid verified_by FK
-        integer quantity_dispensed
+        uuid released_by FK
+        decimal quantity_dispensed
         string status
-        timestamp prepared_at
-        timestamp verified_at
-        timestamp dispensed_at
-        timestamp created_at
+        timestamptz prepared_at
+        timestamptz verified_at
+        timestamptz released_at
+        timestamptz created_at
     }
 
     INVENTORY_LOTS {
         uuid id PK
-        uuid medication_id FK
+        uuid package_id FK
         string lot_number
         date expiration_date
-        integer quantity_received
-        integer quantity_on_hand
-        integer quantity_reserved
-        decimal acquisition_cost
-        timestamp received_at
+        decimal packages_received
+        decimal units_per_package_snapshot
+        decimal quantity_received
+        decimal quantity_on_hand
+        decimal quantity_reserved
+        decimal acquisition_cost_per_package
+        timestamptz received_at
     }
 
     DISPENSING_LOT_ALLOCATIONS {
         uuid id PK
         uuid dispensing_id FK
         uuid inventory_lot_id FK
-        integer quantity_allocated
-        timestamp created_at
+        decimal quantity_allocated
+        string status
+        timestamptz created_at
     }
 
     INVENTORY_TRANSACTIONS {
@@ -113,9 +155,10 @@ erDiagram
         uuid dispensing_id FK
         uuid allocation_id FK
         string transaction_type
-        integer quantity_change
+        decimal on_hand_delta
+        decimal reserved_delta
         string reason
-        timestamp created_at
+        timestamptz created_at
     }
 
     INSURANCE_PLANS {
@@ -145,32 +188,34 @@ erDiagram
         uuid patient_insurance_id FK
         string claim_reference
         string status
-        timestamp created_at
+        timestamptz created_at
     }
 
     INSURANCE_CLAIM_ATTEMPTS {
         uuid id PK
         uuid insurance_claim_id FK
+        uuid reverses_attempt_id FK
         integer attempt_number
+        string operation_type
         decimal submitted_amount
         decimal approved_amount
         decimal patient_copay
         string response_status
         string rejection_reason
-        timestamp submitted_at
-        timestamp adjudicated_at
+        string payer_reference
+        string response_evidence
+        timestamptz submitted_at
+        timestamptz adjudicated_at
     }
 
     INVOICES {
         uuid id PK
         uuid dispensing_id FK
-        decimal medication_cost
-        decimal insurance_paid
-        decimal patient_copay
-        decimal total_amount
-        decimal balance
+        decimal gross_amount
+        decimal insurance_amount
+        decimal patient_responsibility
         string status
-        timestamp created_at
+        timestamptz created_at
     }
 
     PAYMENTS {
@@ -180,18 +225,18 @@ erDiagram
         decimal amount
         string payment_method
         string status
-        timestamp paid_at
+        timestamptz paid_at
     }
 
     PAYMENT_ADJUSTMENTS {
         uuid id PK
         uuid payment_id FK
-        uuid invoice_id FK
         uuid employee_id FK
         string adjustment_type
         decimal amount
+        string status
         string reason
-        timestamp created_at
+        timestamptz created_at
     }
 
     IDEMPOTENCY_RECORDS {
@@ -201,8 +246,8 @@ erDiagram
         string request_hash
         string operation_status
         string response_reference
-        timestamp created_at
-        timestamp completed_at
+        timestamptz created_at
+        timestamptz completed_at
     }
 
     AUDIT_EVENTS {
@@ -213,7 +258,7 @@ erDiagram
         uuid entity_id
         string action
         string details
-        timestamp occurred_at
+        timestamptz occurred_at
     }
 
     PATIENTS ||--o{ PRESCRIPTIONS : owns
@@ -221,17 +266,21 @@ erDiagram
     MEDICATIONS ||--o{ PRESCRIPTIONS : prescribed
     EMPLOYEES ||--o{ PRESCRIPTIONS : enters
 
+    MEDICATIONS ||--o{ MEDICATION_PRODUCTS : has_products
+    MEDICATION_PRODUCTS ||--o{ MEDICATION_PACKAGES : sold_as
+
     PRESCRIPTIONS ||--o{ DISPENSINGS : fulfilled_by
     EMPLOYEES ||--o{ DISPENSINGS : prepares
     EMPLOYEES ||--o{ DISPENSINGS : verifies
+    EMPLOYEES ||--o{ DISPENSINGS : releases
 
-    MEDICATIONS ||--o{ INVENTORY_LOTS : stocked_in
+    MEDICATION_PACKAGES ||--o{ INVENTORY_LOTS : stocked_in
     INVENTORY_LOTS ||--o{ DISPENSING_LOT_ALLOCATIONS : allocated_from
     DISPENSINGS ||--o{ DISPENSING_LOT_ALLOCATIONS : consumes
 
     INVENTORY_LOTS ||--o{ INVENTORY_TRANSACTIONS : records
-    DISPENSINGS ||--o{ INVENTORY_TRANSACTIONS : generates
-    EMPLOYEES ||--o{ INVENTORY_TRANSACTIONS : performs
+    DISPENSINGS o|--o{ INVENTORY_TRANSACTIONS : generates
+    EMPLOYEES o|--o{ INVENTORY_TRANSACTIONS : performs
 
     PATIENTS ||--o{ PATIENT_INSURANCE : enrolled_in
     INSURANCE_PLANS ||--o{ PATIENT_INSURANCE : provides
@@ -239,21 +288,84 @@ erDiagram
     DISPENSINGS ||--o{ INSURANCE_CLAIMS : billed_to
     PATIENT_INSURANCE ||--o{ INSURANCE_CLAIMS : covers
     INSURANCE_CLAIMS ||--o{ INSURANCE_CLAIM_ATTEMPTS : submitted_as
+    INSURANCE_CLAIM_ATTEMPTS o|--o{ INSURANCE_CLAIM_ATTEMPTS : reverses
 
     DISPENSINGS ||--o| INVOICES : billed_through
     INVOICES ||--o{ PAYMENTS : receives
     PAYMENTS ||--o{ PAYMENT_ADJUSTMENTS : adjusted_by
-    INVOICES ||--o{ PAYMENT_ADJUSTMENTS : records
 
-    EMPLOYEES ||--o{ PAYMENTS : processes
-    EMPLOYEES ||--o{ PAYMENT_ADJUSTMENTS : processes
+    EMPLOYEES o|--o{ PAYMENTS : processes
+    EMPLOYEES o|--o{ PAYMENT_ADJUSTMENTS : processes
 
-    EMPLOYEES ||--o{ AUDIT_EVENTS : generates
+    EMPLOYEES o|--o{ AUDIT_EVENTS : generates
 ```
 
-3. Core Design Principles
+---
 
-3.1 Prescription and Dispensing Separation
+## 3. Core Design Principles
+
+### 3.1 Medication Catalog Separation
+
+PharmacyOS distinguishes four concepts.
+
+**MEDICATIONS**
+
+Represents the medication concept, including its generic identity, strength, dosage form, and dispensing unit.
+
+**MEDICATION_PRODUCTS**
+
+Represents a specific marketed product associated with a manufacturer.
+
+**MEDICATION_PACKAGES**
+
+Represents a specific package configuration and its associated package identifier.
+
+**INVENTORY_LOTS**
+
+Represents physical batches of packages received by the pharmacy.
+
+A medication concept may have multiple marketed products.
+
+A product may have multiple package configurations.
+
+Each package belongs to one product.
+
+Each inventory lot references the actual package received.
+
+NDC values must be stored as strings to preserve leading zeros.
+
+NDC is a package-level identifier and must not be treated as a universal medication identity.
+
+### 3.2 Inventory Unit-of-Measure Policy
+
+Inventory quantities must use a consistent dispensing unit.
+
+Examples:
+
+- Tablets.
+- Capsules.
+- Milliliters.
+- Grams.
+- Individual dosage units where applicable.
+
+MEDICATION_PACKAGES defines the conversion between a package and its dispensing units.
+
+Example:
+
+- Package quantity: 100 tablets.
+- Dispensing units per package: 100.
+- Packages received: 10.
+- Inventory quantity received: 1,000 tablets.
+
+INVENTORY_LOTS stores inventory quantities in dispensing units rather than package counts.
+
+`units_per_package_snapshot` preserves the conversion applicable when the lot was received.
+
+Changes to the medication catalog must not retroactively alter the conversion used for historical inventory receipts.
+
+Dispensing quantities, inventory allocations, and inventory transactions must use the same dispensing unit for a medication.
+
+### 3.3 Prescription and Dispensing Separation
 
 A prescription represents authorization from a prescriber.
 
@@ -261,131 +373,286 @@ A dispensing represents an individual fill performed by the pharmacy.
 
 One prescription may have multiple dispensing records.
 
-The prescription stores the authorized quantity and refill allowance. Dispensing records preserve the quantities actually supplied.
+The prescription stores:
+
+- Authorized quantity.
+- Authorized refill count.
+- Directions.
+- Written date.
+- Expiration date.
+- Current authorization status.
+
+Dispensing records preserve the quantities actually supplied.
+
+The prescription references the medication concept, not a specific manufacturer or inventory lot.
+
+The actual inventory package used is determined during fulfillment through inventory lot allocations.
 
 The total quantity dispensed must be calculated from completed dispensing records rather than trusted as an independently editable value.
 
-3.2 Inventory Traceability
+Remaining authorized quantity and refill eligibility must be determined from the prescription authorization and completed dispensing history.
 
-Inventory lots represent physical medication batches.
+Partial fills must preserve the remaining authorization.
 
-Every dispensing must identify the inventory lots used to fulfill it.
+### 3.4 Dispensing Workflow and Responsibility
 
-The DISPENSING_LOT_ALLOCATIONS table provides this relationship.
+A dispensing has three distinct employee responsibilities:
 
-A single dispensing may consume multiple lots, and a single lot may supply multiple dispensings.
+- `prepared_by`: Employee responsible for preparing the medication.
+- `verified_by`: Authorized pharmacist responsible for verification.
+- `released_by`: Employee responsible for releasing the completed dispensing.
 
-Inventory transactions preserve the history of stock movements.
+Preparation, verification, and release are separate workflow stages.
+
+A dispensing cannot be released without successful pharmacist verification.
+
+The verifying employee must have an authorized pharmacist role.
+
+The dispensing status must represent its current workflow state.
+
+Completed and cancelled dispensing records must preserve their historical information.
+
+### 3.5 Inventory Traceability
+
+Inventory lots represent physical medication batches associated with specific packages.
+
+Every completed dispensing must identify the inventory lots used to fulfill it.
+
+DISPENSING_LOT_ALLOCATIONS provides this relationship.
+
+A single dispensing may consume multiple lots.
+
+A single lot may supply multiple dispensings.
+
+Inventory transactions preserve the history of stock movements and reservations.
 
 The inventory balance is maintained transactionally and reconciled against the movement ledger.
 
-3.3 Insurance Claim History
+Inventory allocation must not allow stock to become negative or reserved quantities to exceed available stock.
+
+Expired lots cannot be allocated.
+
+Inventory selection should follow First Expired, First Out (FEFO), subject to expiration and availability rules.
+
+### 3.6 Inventory Movement Accounting
+
+INVENTORY_TRANSACTIONS is the authoritative movement history.
+
+Each transaction records:
+
+- Physical stock change (`on_hand_delta`).
+- Reserved stock change (`reserved_delta`).
+- Movement type.
+- Relevant inventory lot.
+- Optional dispensing and allocation references.
+- Employee responsible, when applicable.
+- Reason and timestamp.
+
+Positive and negative movements must follow an explicitly defined sign convention.
+
+Examples:
+
+| Operation | On-hand delta | Reserved delta |
+|---|---:|---:|
+| Receive inventory | +100 | 0 |
+| Reserve inventory | 0 | +30 |
+| Release reservation | 0 | -30 |
+| Complete dispensing | -30 | -30 |
+| Inventory increase adjustment | +10 | 0 |
+| Inventory decrease adjustment | -10 | 0 |
+
+The transaction ledger must not be modified to rewrite historical movements.
+
+Corrections must be represented by additional transactions.
+
+Inventory balances must be updated atomically with their corresponding ledger entries.
+
+### 3.7 Insurance Claim History
 
 INSURANCE_CLAIMS represents the logical claim associated with a dispensing and insurance enrollment.
 
-INSURANCE_CLAIM_ATTEMPTS preserves individual submissions and adjudication responses.
+INSURANCE_CLAIM_ATTEMPTS preserves individual payer submissions and adjudication responses.
 
-Rejected, approved, and resubmitted claims must not overwrite historical attempts.
+Each attempt records its operation type.
 
-3.4 Financial History
+Examples:
 
-Invoices represent amounts owed for a dispensing.
+- Initial claim submission.
+- Resubmission.
+- Reversal.
+- Other supported simulated payer operations.
 
-Payments represent money actually received.
+A reversal must reference the original attempt through `reverses_attempt_id`.
 
-Payment adjustments represent corrections, refunds, and other supported financial adjustments.
+Rejected, approved, reversed, and resubmitted claims must not overwrite historical attempts.
 
-Financial records must preserve their history.
+The latest valid claim state must be determined from the chronological operation history.
 
-All financial calculations must use PostgreSQL NUMERIC types rather than floating-point types.
+Insurance adjudication is simulated in V1.
 
-3.5 Idempotency
+### 3.8 Financial History
+
+INVOICES represents the financial obligation associated with an individual dispensing.
+
+The invoice records:
+
+- Gross medication amount.
+- Insurance amount.
+- Patient responsibility.
+- Current invoice status.
+
+The patient responsibility is the amount owed by the patient after the simulated insurance adjudication.
+
+The outstanding balance must be calculated from patient responsibility and completed financial transactions.
+
+It must not be independently editable as an authoritative balance field.
+
+PAYMENTS records financial transactions received against an invoice.
+
+PAYMENT_ADJUSTMENTS records subsequent financial adjustments, including refunds.
+
+A refund must reference the original payment.
+
+Partial refunds must preserve the original payment and record the refunded amount separately.
+
+Payment and adjustment histories must remain auditable.
+
+All monetary calculations must use PostgreSQL NUMERIC types rather than floating-point types.
+
+### 3.9 Idempotency
 
 IDEMPOTENCY_RECORDS prevents duplicate execution of critical operations.
 
 Examples include:
 
-Completing a dispensing.
+- Completing a dispensing.
+- Posting an inventory movement.
+- Recording a payment.
+- Processing a refund.
+- Processing an insurance claim operation.
 
-Posting an inventory movement.
+The combination of operation scope and idempotency key must be unique.
 
-Recording a payment.
+A repeated request with the same key and request hash must not execute the operation twice.
 
-Processing a refund.
+A repeated key with a different request hash must be rejected.
 
-The same idempotency key must not execute the same operation twice.
+Completed operations must return their previously recorded result when safely retried.
 
-3.6 Auditability
+### 3.10 Auditability
 
 AUDIT_EVENTS records important actions performed by employees or system processes.
 
-The actor_type field distinguishes employee-generated events from system-generated events.
+The `actor_type` field distinguishes employee-generated events from system-generated events.
 
-Audit records must be protected against unauthorized modification.
+Employee references are optional for system-generated events.
 
-4. Important Business Rules
+Audit records must be protected against unauthorized modification or deletion.
 
-Prescription numbers must be unique within the installation.
+Critical operations must produce corresponding audit events.
 
-A prescription cannot be dispensed if cancelled or expired.
+Sensitive information must not be unnecessarily duplicated in audit details.
 
-Completed dispensing quantities cannot exceed authorized prescription quantities.
+---
 
-Refill eligibility must be checked before each dispensing.
+## 4. Important Business Rules
 
-Each completed dispensing requires pharmacist verification.
-6
-The verifying pharmacist must be an authorized employee.
+### 4.1 Prescription Rules
 
-A dispensing must consume inventory through recorded lot allocations.
+- Prescription numbers must be unique within the installation.
+- A prescription cannot be dispensed if cancelled or expired.
+- Completed dispensing quantities cannot exceed authorized prescription quantities.
+- Refill eligibility must be checked before each dispensing.
+- Partial fills must preserve the remaining authorization.
+- Completed dispensing records must not be silently modified.
+- Prescription authorization and dispensing lifecycle must remain separate.
 
-Expired inventory cannot be allocated to a dispensing.
+### 4.2 Dispensing Rules
 
-Inventory quantities cannot become negative.
+- Every completed dispensing requires pharmacist verification.
+- The verifying pharmacist must be an authorized employee.
+- A dispensing cannot be released before verification.
+- A dispensing cannot be completed twice.
+- Failed or cancelled dispensing operations must not permanently consume inventory.
+- Dispensing operations must support idempotency.
 
-Inventory allocation and dispensing completion must be transactionally consistent.
+### 4.3 Inventory Rules
 
-Insurance claim attempts must preserve their historical results.
+- Inventory quantities cannot become negative.
+- Reserved quantities cannot exceed on-hand quantities.
+- Expired inventory cannot be allocated to a dispensing.
+- Inventory must be allocated through identifiable lots.
+- Completed dispensing quantities must match their completed inventory allocations.
+- Inventory movements must be recorded in the transaction ledger.
+- Inventory changes and dispensing completion must be transactionally consistent.
+- Concurrent inventory operations must prevent double consumption.
+- Historical inventory movements must be preserved.
 
-An invoice cannot receive payments beyond its permitted outstanding balance without an explicit supported adjustment.
+### 4.4 Insurance Rules
 
-Refunds must reference the original payment.
+- Claims must reference individual dispensing transactions.
+- Insurance enrollment must be valid for the relevant transaction date.
+- Claim attempts must preserve historical adjudication results.
+- Reversals must reference their original claim attempts.
+- Previous claim responses must not be overwritten.
+- Insurance processing must remain simulated in V1.
 
-Critical operations must support idempotency.
+### 4.5 Financial Rules
 
-Audit events must be retained and protected.
+- Each dispensing may have at most one invoice.
+- Invoice monetary calculations must use NUMERIC.
+- Patient responsibility must be calculated according to the simulated adjudication result.
+- Payments cannot exceed the permitted outstanding balance without an explicit supported adjustment.
+- Refunds must reference the original payment.
+- Partial refunds must preserve the original payment.
+- Financial corrections must preserve transaction history.
+- Payment processing must support idempotency.
 
-5. Important Database Implementation Considerations
+### 4.6 Authorization and Audit Rules
 
-The ERD represents logical relationships. Additional implementation details will be established before migrations.
+- Inactive employees cannot perform operational actions.
+- Only authorized pharmacists may verify dispensing records.
+- Only authorized employees may perform inventory adjustments.
+- Financial operations must enforce employee permissions.
+- System-generated events must be distinguishable from employee-generated events.
+- Audit events must be retained and protected against unauthorized modification.
+
+---
+
+## 5. Important Database Implementation Considerations
+
+The ERD represents logical relationships.
+
+Additional implementation details will be established before migrations.
 
 These include:
 
-UUID primary keys.
-
-Foreign key constraints.
-
-Unique constraints.
-
-CHECK constraints.
-
-NUMERIC monetary fields.
-
-TIMESTAMPTZ timestamps.
-
-Appropriate indexes.
-
-Transaction isolation and row locking.
-
-Inventory concurrency protection.
-
-Idempotency enforcement.
-
-Audit protection through database privileges and appropriate triggers.
+- UUID primary keys.
+- Foreign key constraints.
+- Unique constraints.
+- CHECK constraints.
+- Partial unique indexes where appropriate.
+- NUMERIC monetary and fractional quantity fields.
+- TIMESTAMPTZ timestamps.
+- Appropriate indexes.
+- Transaction isolation and row locking.
+- Inventory concurrency protection.
+- Idempotency enforcement.
+- Audit protection through database privileges and appropriate triggers.
 
 Some business rules require transactional application logic because ordinary CHECK constraints cannot validate relationships across multiple rows.
 
-6. Scope Limitations
+Inventory balances must be maintained atomically with inventory transactions.
+
+Financial balances must be calculated consistently from recorded financial events.
+
+Prescription authorization must be validated against completed dispensing history.
+
+Historical records must remain traceable after corrections, reversals, and refunds.
+
+---
+
+## 6. Scope Limitations
 
 PharmacyOS V1 supports one pharmacy per installation.
 
@@ -393,10 +660,43 @@ Insurance adjudication is simulated.
 
 The system will use synthetic demonstration data.
 
-The application will not process real insurance claims, provide clinical decisions, or perform real-world dispensing.
+The application will not:
+
+- Process real insurance claims.
+- Perform real-world medication dispensing.
+- Provide clinical decisions.
+- Provide medication recommendations.
+- Replace pharmacist judgment.
+- Use real patient information.
+
+The project is an independent software engineering demonstration and is not a production pharmacy system.
+
+---
 
 ## 7. Document Status
 
-Version 0.2 is a proposed logical database design.
+Version 0.4 is a proposed logical database design.
 
-It must undergo relationship validation, normalization review, and consistency review against the database constraints specification before physical database implementation.
+It incorporates:
+
+- Medication catalog normalization.
+- Package-level inventory identification.
+- Explicit inventory unit conversion.
+- Prescription and dispensing separation.
+- Inventory lot traceability.
+- Inventory movement accounting.
+- Historical insurance claim operations.
+- Payment adjustment history.
+- Idempotency.
+- Auditability.
+
+The design must undergo:
+
+1. Entity and relationship validation.
+2. Normalization review.
+3. Cardinality review.
+4. Inventory accounting review.
+5. Financial accounting review.
+6. Consistency review against the database constraints specification.
+
+Physical PostgreSQL implementation must not begin until the ERD and database constraints specification have been reviewed together.
