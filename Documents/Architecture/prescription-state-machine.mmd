@@ -1,48 +1,10 @@
-PharmacyOS — Prescription State Machine
-
-Version: 0.1
-Status: Initial Design
-
-Purpose
-
-Define the lifecycle of a prescription, including its permitted state transitions, validation requirements, and terminal states.
-
-The state machine prevents invalid prescription processing and ensures that each prescription follows a controlled workflow.
-
-Prescription Lifecycle
-
 stateDiagram-v2
-    direction TB
-
-    [*] --> RECEIVED
-
-    RECEIVED --> VALIDATING : Begin validation
-
-    VALIDATING --> ON_HOLD : Missing or invalid information
-    VALIDATING --> READY_FOR_PROCESSING : Validation successful
-
-    ON_HOLD --> VALIDATING : Information corrected
-    ON_HOLD --> CANCELLED : Authorized cancellation
-
-    READY_FOR_PROCESSING --> PROCESSING : Begin processing
-
-    PROCESSING --> ON_HOLD : Processing exception
-    PROCESSING --> READY_FOR_DISPENSING : Processing successful
-
-    READY_FOR_DISPENSING --> PARTIALLY_FILLED : Partial quantity dispensed
-    READY_FOR_DISPENSING --> COMPLETED : Full quantity dispensed
-
-    PARTIALLY_FILLED --> READY_FOR_PROCESSING : Authorized refill or remaining quantity
-    PARTIALLY_FILLED --> COMPLETED : Remaining quantity dispensed
-
-    RECEIVED --> CANCELLED : Authorized cancellation
-    READY_FOR_PROCESSING --> CANCELLED : Authorized cancellation
-    READY_FOR_DISPENSING --> CANCELLED : Authorized cancellation
-
-    RECEIVED --> EXPIRED : Prescription expiration
-    READY_FOR_PROCESSING --> EXPIRED : Prescription expiration
-    ON_HOLD --> EXPIRED : Prescription expiration
-
-    COMPLETED --> [*]
+    [*] --> ACTIVE : Validated with cycle 0
+    ACTIVE --> ACTIVE : Partial completion in current cycle
+    ACTIVE --> ACTIVE : Full cycle with refill opens next cycle
+    ACTIVE --> EXHAUSTED : Final authorized cycle full
+    ACTIVE --> CANCELLED : Pharmacist cancels before expiry
+    ACTIVE --> EXPIRED : Past expiration date
+    EXHAUSTED --> [*]
     CANCELLED --> [*]
     EXPIRED --> [*]

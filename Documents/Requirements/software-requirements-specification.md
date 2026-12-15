@@ -2,8 +2,8 @@
 
 **Project:** PharmacyOS  
 **Document:** Software Requirements Specification (SRS)  
-**Version:** 0.1  
-**Status:** Initial Draft  
+**Version:** 0.3
+**Status:** Design reviewed
 **Author:** Johnson Alexander Martinez  
 **Target Platform:** Web Application  
 **Backend:** Python / FastAPI  
@@ -229,7 +229,7 @@ Functional requirements describe what PharmacyOS must do.
 
 ## 4.6 Insurance Simulation
 
-**FR-INS-001:** The system shall support patient insurance enrollment records.
+**FR-INS-001:** The system shall allow zero or more insurance enrollments per patient.
 
 **FR-INS-002:** The system shall simulate insurance claim submissions.
 
@@ -247,7 +247,7 @@ Functional requirements describe what PharmacyOS must do.
 
 **FR-DSP-001:** The system shall allow authorized employees to initiate prescription preparation.
 
-**FR-DSP-002:** The system shall create a dispensing record for each fill.
+**FR-DSP-002:** The system shall create a dispensing record for each preparation, including partials within a fill cycle.
 
 **FR-DSP-003:** The system shall associate dispensing records with their originating prescription.
 
@@ -257,7 +257,7 @@ Functional requirements describe what PharmacyOS must do.
 
 **FR-DSP-006:** The system shall record the quantity dispensed.
 
-**FR-DSP-007:** The system shall update prescription quantities and inventory after successful dispensing.
+**FR-DSP-007:** The system shall derive remaining quantity from completed dispensings and debit inventory atomically at completion.
 
 **FR-DSP-008:** The system shall preserve individual dispensing histories.
 
@@ -269,7 +269,7 @@ Functional requirements describe what PharmacyOS must do.
 
 **FR-BILL-002:** The system shall calculate simulated medication costs.
 
-**FR-BILL-003:** The system shall account for simulated insurance payments.
+**FR-BILL-003:** The system shall deduct simulated approved coverage from patient responsibility without recording a receipt.
 
 **FR-BILL-004:** The system shall calculate patient balances.
 
@@ -401,7 +401,20 @@ Performance targets will be validated through repeatable tests rather than assum
 
 **BR-014:** Employee permissions must be enforced by the backend.
 
-**BR-015:** Prescription, dispensing, insurance, and payment statuses must remain independent domain concepts.
+**BR-015:** Prescription and dispensing states, claim outcomes and derived settlement must remain independent.
+
+---
+
+## 6.1 Mandatory workflow rules for v0.3
+
+The [database contract](../Architecture/database-constraints-specification.md) defines the exact constraints, lock order, retry behavior and formulas for these requirements. V1 follows ADR-001 and serves one pharmacy per installation.
+
+- **BR-016** Validate before creating ACTIVE with cycle 0. Each cycle permits quantity_authorized in total across COMPLETED dispensings. At equality open the next cycle through refills_authorized inclusive. Only a full final cycle means EXHAUSTED. CANCELLED and EXPIRED void pending work and block all further fills. Dates are inclusive in UTC.
+- **BR-017** Stock checks during preparation are advisory. Allow one pending dispensing per open cycle. Require PREPARED then VERIFIED with immutable active pharmacist evidence before COMPLETED. Rejection voids the preparation.
+- **BR-018** After preparation, optionally simulate a claim for the same patient. Keep all numbered attempts. Resubmit after rejection or explicitly choose SELF_PAY. No claim also requires explicit SELF_PAY. Approval selects INSURED.
+- **BR-019** At completion lock and recheck authority, prescription eligibility, remaining quantity, verification, billing path, medication, lot expiry and stock. Commit exact allocations, stock debits, movements, completion, cycle transitions, one invoice, audit and retry result together. Failure leaves no partial business effects.
+- **BR-020** Balance equals gross cost less simulated coverage less receipts plus refunds and downward receipt corrections. Record collections separately. Cap receipts at balance and cumulative reversals at the original same-invoice payment.
+- **BR-021** Replay identical scoped requests, reject changed hashes and retry interrupted transactions safely with the same key. Audit is append-only with an employee ID exactly for employee events. Exclude sensitive details.
 
 ---
 
@@ -482,7 +495,7 @@ The MVP will be considered functionally complete when the following workflows pa
 - Inventory availability is verified.
 - Pharmacist verification is required.
 - Dispensing completion updates inventory.
-- Prescription quantities are updated correctly.
+- Cycle remaining quantity and refill eligibility are derived correctly.
 - Duplicate completion requests do not duplicate dispensing.
 
 ### AC-007: Billing
@@ -529,7 +542,8 @@ Critical workflows must include negative and failure-path testing.
 | P0 | Inventory management | 3 |
 | P0 | Dispensing workflow | 4 |
 | P1 | Insurance simulation | 4 |
-| P1 | Billing and payments | 5 |
+| P0 | Invoice creation at completion | 4 |
+| P1 | Payment collection and adjustments | 5 |
 | P1 | Audit reporting | 5 |
 | P2 | Advanced operational reporting | 6 |
 
@@ -556,5 +570,6 @@ Any future real-world deployment would require appropriate legal, regulatory, se
 | Version | Description |
 |---|---|
 | 0.1 | Initial software requirements specification. |
+| 0.3 | Cycle limits, transactional completion, optional claims, settlement, authority and replay. See [scenario checks](../Architecture/database-constraints-specification.md#scenario-walkthroughs). |
 
 Future revisions must document requirement changes and their impact on architecture, implementation, and testing.

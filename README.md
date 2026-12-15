@@ -6,7 +6,7 @@ PharmacyOS is an independent pharmacy management system designed to modernize an
 
 Built as a software engineering portfolio project, PharmacyOS emphasizes clean architecture, reliable data management, secure workflows, maintainable code, and automated testing.
 
-Project status: In Development
+**Design milestone v0.3** — Single-pharmacy educational simulation using synthetic data only. See the [database contract](Documents/Architecture/database-constraints-specification.md), [ERD](Documents/Architecture/pharmacyos-database-erd.mmd) and [requirements](Documents/Requirements/software-requirements-specification.md).
 
 Project Vision
 
@@ -88,29 +88,13 @@ Planned
 
 Prescription Workflow
 
-The primary workflow will follow the prescription lifecycle:
-
-Register or locate a patient.
-
-Receive and enter a prescription.
-
-Validate prescription information.
-
-Check medication availability.
-
-Simulate insurance adjudication.
-
-Calculate the patient's copay.
-
-Prepare the prescription.
-
-Require pharmacist verification.
-
-Record the dispensing transaction.
-
-Update inventory and patient prescription history.
-
-Each stage will have defined business rules, validation requirements, and transaction boundaries.
+1. Validate the prescription and open cycle 0.
+2. Check stock provisionally and prepare a full or partial dispensing.
+3. Optionally simulate insurance and retain every attempt.
+4. Obtain pharmacist verification and confirm coverage or explicit self-pay.
+5. Recheck eligibility and stock under lock. Commit stock movements, dispensing, cycle changes, invoice and audit together.
+6. Continue partials until the cycle is full. Open the next authorized refill or mark the prescription exhausted.
+7. Record simulated collections and refunds separately.
 
 Technology Stack
 
@@ -285,9 +269,9 @@ Phase 6: Inventory management.
 
 Phase 7: Insurance adjudication simulator.
 
-Phase 8: Dispensing workflow.
+Phase 8: Dispensing workflow and invoice creation.
 
-Phase 9: Billing and copay simulation.
+Phase 9: Simulated collections and adjustments.
 
 Phase 10: Frontend integration and dashboard.
 

@@ -1,113 +1,62 @@
-PharmacyOS — Dispensing Sequence Diagram
-
-Version: 0.1
-Status: Initial Design
-
-Purpose
-
-Describe the interactions between pharmacy employees, application services, inventory, insurance simulation, pharmacist verification, and the database during prescription dispensing.
-
-Dispensing Workflow
-
 sequenceDiagram
     autonumber
-
-    actor Employee
-    participant UI as React Frontend
-    participant API as FastAPI
-    participant PS as Prescription Service
-    participant IS as Inventory Service
-    participant INS as Insurance Simulator
-    participant DS as Dispensing Service
-    actor Pharmacist
+    actor T as Technician
+    participant S as Pharmacy service
     participant DB as PostgreSQL
-    participant AUD as Audit Service
-
-    Employee->>UI: Select patient
-    UI->>API: Request patient information
-    API->>DB: Retrieve patient
-    DB-->>API: Patient information
-    API-->>UI: Return patient profile
-
-    Employee->>UI: Select prescription
-    UI->>API: Request prescription details
-    API->>PS: Retrieve prescription
-    PS->>DB: Load prescription
-    DB-->>PS: Prescription data
-    PS-->>API: Prescription details
-    API-->>UI: Display prescription
-
-    Employee->>UI: Start dispensing workflow
-    UI->>API: Create dispensing request
-    API->>PS: Validate prescription eligibility
-
-    PS->>DB: Check prescription status and refills
-    DB-->>PS: Prescription eligibility data
-
-    alt Prescription invalid
-        PS-->>API: Reject request
-        API-->>UI: Display validation errors
-    else Prescription eligible
-        PS-->>API: Validation successful
-
-        API->>IS: Check available inventory
-        IS->>DB: Retrieve available inventory lots
-        DB-->>IS: Inventory quantities and expiration dates
-        IS-->>API: Inventory availability
-
-        alt Inventory unavailable
-            API-->>UI: Display insufficient inventory
-        else Inventory available
-            API->>INS: Submit simulated insurance claim
-            INS->>DB: Retrieve insurance information
-            DB-->>INS: Insurance plan details
-            INS-->>API: Simulated adjudication result
-
-            alt Claim rejected
-                API-->>UI: Display rejection reason
-            else Claim approved
-                API-->>UI: Display approved amount and copay
-
-                Employee->>UI: Confirm preparation
-                UI->>API: Request prescription preparation
-                API->>DS: Create dispensing record
-                DS->>DB: Save preparation record
-                DB-->>DS: Preparation created
-                DS-->>API: Preparation confirmation
-
-                API-->>UI: Request pharmacist verification
-                Pharmacist->>UI: Review prescription and preparation
-                UI->>API: Submit verification decision
-                API->>DS: Verify dispensing
-
-                alt Verification rejected
-                    DS->>DB: Record verification rejection
-                    DS-->>API: Verification failed
-                    API-->>UI: Return dispensing to review
-                else Verification approved
-                    DS->>DB: Record pharmacist verification
-                    DB-->>DS: Verification saved
-
-                    Employee->>UI: Confirm final dispensing
-                    UI->>API: Complete dispensing request
-
-                    API->>DS: Execute dispensing transaction
-                    DS->>DB: Begin database transaction
-
-                    DS->>IS: Allocate inventory lots
-                    IS->>DB: Record inventory consumption
-
-                    DS->>DB: Save dispensing completion
-                    DS->>DB: Update prescription quantity and status
-                    DS->>DB: Save invoice and payment records
-                    DS->>AUD: Generate audit events
-
-                    DS->>DB: Commit transaction
-                    DB-->>DS: Transaction committed
-
-                    DS-->>API: Dispensing completed
-                    API-->>UI: Display dispensing confirmation
-                    UI-->>Employee: Show completed prescription
+    participant I as Insurance simulator
+    actor P as Pharmacist
+    actor C as Cashier
+    T->>S: Prepare quantity for open cycle
+    S->>DB: Check advisory availability without stock changes
+    S->>DB: Lock and validate authorization and remaining quantity
+    alt Ineligible
+        S-->>T: Reject preparation
+    else Eligible
+        S->>DB: Commit PREPARED with frozen cost, audit and key outcome
+        opt Optional enrollment selected
+            loop First attempt or deliberate retry after rejection
+                S->>DB: Lock and validate PREPARED and enrollment ownership and dates
+                S->>I: Simulate submission
+                I-->>S: Approval or rejection with reason
+                S->>DB: Commit claim if new, numbered attempt, audit and key outcome
+                S-->>T: Show simulated outcome
+            end
+        end
+        P->>S: Review prepared dispensing
+        S->>DB: Lock and check active pharmacist and pending work
+        alt Reject
+            S->>DB: Commit VOIDED, audit and key outcome
+        else Approve
+            S->>DB: Commit VERIFIED with actor, role, time, audit and key outcome
+            alt Latest attempt approved
+                P->>S: Complete INSURED with key
+            else No claim or latest attempt rejected
+                P->>S: Explicitly confirm SELF_PAY and complete with key
+            end
+            S->>DB: Begin and claim scoped key after authorization
+            alt Existing key
+                DB-->>S: Replay matching result or conflict on hash mismatch
+            else New key
+                S->>DB: Lock actor, prescription, cycle, dispensing, claim if any, then lots by ID
+                S->>DB: Recheck authority, dates, remaining, verification, path, medication and stock
+                alt Business check fails
+                    S->>DB: Undo business writes and commit FAILED outcome
+                else Eligible and sufficient
+                    S->>DB: Allocate exact total, debit lots and append movements
+                    S->>DB: Mark COMPLETED and insert one invoice
+                    alt Partial cycle
+                        S->>DB: Keep current cycle open
+                    else Full with authorized refill
+                        S->>DB: Insert next cycle and keep ACTIVE
+                    else Final cycle full
+                        S->>DB: Set EXHAUSTED
+                    end
+                    S->>DB: Append audit and commit all with SUCCEEDED outcome
+                    S-->>P: Return dispensing and invoice IDs
+                    opt Separate later collection
+                        C->>S: Record receipt with new key
+                        S->>DB: Lock invoice, check balance and commit payment, audit and outcome
+                    end
                 end
             end
         end
