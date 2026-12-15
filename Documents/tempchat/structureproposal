@@ -1,0 +1,49 @@
+PharmacyOS/
+│
+├── backend/
+│   │
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── config.py
+│   │   │
+│   │   ├── api/
+│   │   │   ├── router.py
+│   │   │   └── v1/
+│   │   │
+│   │   ├── core/
+│   │   │   ├── security.py
+│   │   │   ├── permissions.py
+│   │   │   ├── exceptions.py
+│   │   │   └── audit.py
+│   │   │
+│   │   ├── database/
+│   │   │   ├── connection.py
+│   │   │   ├── base.py
+│   │   │   └── session.py
+│   │   │
+│   │   ├── modules/
+│   │   │   ├── employees/
+│   │   │   ├── patients/
+│   │   │   ├── prescribers/
+│   │   │   ├── medications/
+│   │   │   ├── prescriptions/
+│   │   │   ├── dispensing/
+│   │   │   ├── inventory/
+│   │   │   ├── insurance/
+│   │   │   ├── billing/
+│   │   │   └── payments/
+│   │   │
+│   │   └── shared/
+│   │       ├── idempotency/
+│   │       └── events/
+│   │
+│   ├── migrations/
+│   ├── tests/
+│   ├── requirements.txt
+│   └── Dockerfile
+│
+├── Documents/
+│
+├── docker-compose.yml
+│
+└── README.md
