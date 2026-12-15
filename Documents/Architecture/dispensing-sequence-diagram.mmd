@@ -4,15 +4,16 @@ sequenceDiagram
     participant S as Pharmacy service
     participant DB as PostgreSQL
     participant I as Insurance simulator
-    actor P as Pharmacist
+    actor P as Verifying pharmacist
+    actor R as Releasing pharmacist
     actor C as Cashier
     T->>S: Prepare quantity for open cycle
     S->>DB: Check advisory availability without stock changes
-    S->>DB: Lock and validate authorization and remaining quantity
+    S->>DB: Lock technician, prescription, cycle and concept then validate dates and remaining units
     alt Ineligible
         S-->>T: Reject preparation
     else Eligible
-        S->>DB: Commit PREPARED with frozen cost, audit and key outcome
+        S->>DB: Commit PREPARED with preparer and frozen USD gross at concept unit price, audit and key outcome
         opt Optional enrollment selected
             loop First attempt or deliberate retry after rejection
                 S->>DB: Lock and validate PREPARED and enrollment ownership and dates
@@ -29,21 +30,21 @@ sequenceDiagram
         else Approve
             S->>DB: Commit VERIFIED with actor, role, time, audit and key outcome
             alt Latest attempt approved
-                P->>S: Complete INSURED with key
+                R->>S: Complete INSURED with key
             else No claim or latest attempt rejected
-                P->>S: Explicitly confirm SELF_PAY and complete with key
+                R->>S: Explicitly confirm SELF_PAY and complete with key
             end
             S->>DB: Begin and claim scoped key after authorization
             alt Existing key
                 DB-->>S: Replay matching result or conflict on hash mismatch
             else New key
-                S->>DB: Lock actor, prescription, cycle, dispensing, claim if any, then lots by ID
-                S->>DB: Recheck authority, dates, remaining, verification, path, medication and stock
+                S->>DB: Lock actor, prescription, cycle, dispensing, claim if any, then concept, products, packages and lots by ID
+                S->>DB: Recheck active pharmacist authority, dates, remaining, verification, path, active package ancestry, conversion, lot expiry and stock
                 alt Business check fails
                     S->>DB: Undo business writes and commit FAILED outcome
                 else Eligible and sufficient
-                    S->>DB: Allocate exact total, debit lots and append movements
-                    S->>DB: Mark COMPLETED and insert one invoice
+                    S->>DB: Allocate exact whole units by FEFO, debit lots and append movements
+                    S->>DB: Stamp release actor, role and time, mark COMPLETED and insert one invoice
                     alt Partial cycle
                         S->>DB: Keep current cycle open
                     else Full with authorized refill
@@ -52,7 +53,7 @@ sequenceDiagram
                         S->>DB: Set EXHAUSTED
                     end
                     S->>DB: Append audit and commit all with SUCCEEDED outcome
-                    S-->>P: Return dispensing and invoice IDs
+                    S-->>R: Return dispensing and invoice IDs
                     opt Separate later collection
                         C->>S: Record receipt with new key
                         S->>DB: Lock invoice, check balance and commit payment, audit and outcome

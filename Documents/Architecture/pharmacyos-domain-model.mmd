@@ -18,10 +18,26 @@ class Medication {
     +uuid id
     +text name
     +text generic_name
-    +text ndc
     +text strength
     +text dosage_form
+    +text dispensing_unit
+    +numeric demo_unit_price
+    +boolean is_active
+}
+class MedicationProduct {
+    +uuid id
+    +uuid medication_id
+    +text brand_name
     +text manufacturer
+    +text product_code
+    +boolean is_active
+}
+class MedicationPackage {
+    +uuid id
+    +uuid product_id
+    +text ndc
+    +text package_description
+    +integer dispensing_units_per_package
     +boolean is_active
 }
 class Prescription {
@@ -52,24 +68,26 @@ class Dispensing {
     +uuid fill_cycle_id
     +uuid prepared_by
     +text verified_role
-    +numeric medication_cost
+    +numeric gross_amount
     +uuid verified_by
     +integer quantity_dispensed
     +text status
     +timestamptz prepared_at
     +timestamptz verified_at
-    +timestamptz dispensed_at
+    +uuid released_by
+    +text released_role
+    +timestamptz released_at
     +verify()
-    +complete()
+    +release()
     +void_work()
 }
 class InventoryLot {
     +uuid id
-    +uuid medication_id
+    +uuid package_id
     +text lot_number
     +date expiration_date
     +integer quantity_on_hand
-    +numeric acquisition_cost
+    +integer units_per_package_snapshot
     +timestamptz received_at
     +is_expired()
 }
@@ -86,6 +104,8 @@ class InventoryTransaction {
     +uuid allocation_id
     +text transaction_type
     +integer quantity_change
+    +integer packages_received
+    +numeric acquisition_unit_cost
     +text reason
 }
 class InsurancePlan {
@@ -127,7 +147,7 @@ class InsuranceClaimAttempt {
 class Invoice {
     +uuid id
     +uuid dispensing_id
-    +numeric medication_cost
+    +numeric gross_amount
     +numeric approved_amount
     +text billing_path
     +responsibility()
@@ -176,7 +196,10 @@ Prescription "1" -- "0..*" FillCycle : authorizes
 FillCycle "1" -- "0..*" Dispensing : fulfilled_by
 Employee "1" -- "0..*" Dispensing : prepares
 Employee "0..1" -- "0..*" Dispensing : verifies
-Medication "1" -- "0..*" InventoryLot : stocked_in
+Employee "0..1" -- "0..*" Dispensing : releases
+Medication "1" -- "0..*" MedicationProduct : identifies
+MedicationProduct "1" -- "0..*" MedicationPackage : packaged_as
+MedicationPackage "1" -- "0..*" InventoryLot : stocked_in
 InventoryLot "1" -- "0..*" DispensingLotAllocation : allocated_from
 Dispensing "1" -- "0..*" DispensingLotAllocation : consumes
 InventoryLot "1" -- "0..*" InventoryTransaction : records

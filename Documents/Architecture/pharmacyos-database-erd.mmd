@@ -16,8 +16,8 @@ erDiagram
         text first_name
         text last_name
         date date_of_birth
-        text phone
-        text address
+        text phone "nullable"
+        text address "nullable"
         timestamptz created_at
     }
 
@@ -26,18 +26,36 @@ erDiagram
         text first_name
         text last_name
         text license_number
-        text phone
-        text address
+        text phone "nullable"
+        text address "nullable"
     }
 
     MEDICATIONS {
         uuid id PK
         text name
         text generic_name
-        text ndc
         text strength
         text dosage_form
+        text dispensing_unit
+        numeric demo_unit_price "12,2"
+        boolean is_active
+    }
+
+    MEDICATION_PRODUCTS {
+        uuid id PK
+        uuid medication_id FK
+        text brand_name "nullable"
         text manufacturer
+        text product_code
+        boolean is_active
+    }
+
+    MEDICATION_PACKAGES {
+        uuid id PK
+        uuid product_id FK
+        text ndc "nullable"
+        text package_description
+        integer dispensing_units_per_package
         boolean is_active
     }
 
@@ -67,24 +85,26 @@ erDiagram
         uuid id PK
         uuid fill_cycle_id FK
         uuid prepared_by FK
-        text verified_role
-        numeric medication_cost
-        uuid verified_by FK
+        text verified_role "nullable"
+        numeric gross_amount "12,2"
+        uuid verified_by FK "nullable"
         integer quantity_dispensed
         text status
         timestamptz prepared_at
-        timestamptz verified_at
-        timestamptz dispensed_at
+        timestamptz verified_at "nullable"
+        uuid released_by FK "nullable"
+        text released_role "nullable"
+        timestamptz released_at "nullable"
         timestamptz created_at
     }
 
     INVENTORY_LOTS {
         uuid id PK
-        uuid medication_id FK
+        uuid package_id FK
         text lot_number
         date expiration_date
+        integer units_per_package_snapshot
         integer quantity_on_hand
-        numeric acquisition_cost
         timestamptz received_at
     }
 
@@ -100,9 +120,11 @@ erDiagram
         uuid id PK
         uuid lot_id FK
         uuid employee_id FK
-        uuid allocation_id FK, UK
+        uuid allocation_id FK, UK "nullable"
         text transaction_type
         integer quantity_change
+        integer packages_received "nullable"
+        numeric acquisition_unit_cost "nullable 16,6"
         text reason
         timestamptz created_at
     }
@@ -124,7 +146,7 @@ erDiagram
         text member_id
         text relationship
         date effective_date
-        date termination_date
+        date termination_date "nullable"
         boolean is_primary
     }
 
@@ -140,10 +162,10 @@ erDiagram
         uuid id PK
         uuid insurance_claim_id FK
         integer attempt_number
-        numeric submitted_amount
-        numeric approved_amount
+        numeric submitted_amount "12,2"
+        numeric approved_amount "12,2"
         text response_status
-        text rejection_reason
+        text rejection_reason "nullable"
         timestamptz submitted_at
         timestamptz adjudicated_at
     }
@@ -151,8 +173,8 @@ erDiagram
     INVOICES {
         uuid id PK
         uuid dispensing_id FK, UK
-        numeric medication_cost
-        numeric approved_amount
+        numeric gross_amount "12,2"
+        numeric approved_amount "12,2"
         text billing_path
         timestamptz created_at
     }
@@ -161,7 +183,7 @@ erDiagram
         uuid id PK
         uuid invoice_id FK
         uuid employee_id FK
-        numeric amount
+        numeric amount "12,2"
         text payment_method
         timestamptz paid_at
     }
@@ -171,7 +193,7 @@ erDiagram
         uuid payment_id FK
         uuid employee_id FK
         text adjustment_type
-        numeric amount
+        numeric amount "12,2"
         text reason
         timestamptz created_at
     }
@@ -182,19 +204,19 @@ erDiagram
         text idempotency_key
         text request_hash
         text operation_status
-        text response_reference
+        text response_reference "nullable"
         timestamptz created_at
-        timestamptz completed_at
+        timestamptz completed_at "nullable"
     }
 
     AUDIT_EVENTS {
         uuid id PK
-        uuid employee_id FK
+        uuid employee_id FK "nullable"
         text actor_type
         text entity_type
         uuid entity_id
         text action
-        text details
+        text details "nullable"
         timestamptz occurred_at
     }
 
@@ -208,7 +230,11 @@ erDiagram
     EMPLOYEES ||--o{ DISPENSINGS : prepares
     EMPLOYEES |o--o{ DISPENSINGS : verifies
 
-    MEDICATIONS ||--o{ INVENTORY_LOTS : stocked_in
+    EMPLOYEES |o--o{ DISPENSINGS : releases
+
+    MEDICATIONS ||--o{ MEDICATION_PRODUCTS : identifies
+    MEDICATION_PRODUCTS ||--o{ MEDICATION_PACKAGES : packaged_as
+    MEDICATION_PACKAGES ||--o{ INVENTORY_LOTS : stocked_in
     INVENTORY_LOTS ||--o{ DISPENSING_LOT_ALLOCATIONS : allocated_from
     DISPENSINGS ||--o{ DISPENSING_LOT_ALLOCATIONS : consumes
 

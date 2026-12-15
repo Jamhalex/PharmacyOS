@@ -1,8 +1,8 @@
 stateDiagram-v2
     [*] --> ACTIVE : Validated with cycle 0
-    ACTIVE --> ACTIVE : Partial completion in current cycle
-    ACTIVE --> ACTIVE : Full cycle with refill opens next cycle
-    ACTIVE --> EXHAUSTED : Final authorized cycle full
+    ACTIVE --> ACTIVE : Partial release leaves same cycle open
+    ACTIVE --> ACTIVE : Release fills cycle and opens authorized refill
+    ACTIVE --> EXHAUSTED : Release fills final authorized cycle
     ACTIVE --> CANCELLED : Pharmacist cancels before expiry
     ACTIVE --> EXPIRED : Past expiration date
     EXHAUSTED --> [*]

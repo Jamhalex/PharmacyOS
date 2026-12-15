@@ -6,7 +6,7 @@ PharmacyOS is an independent pharmacy management system designed to modernize an
 
 Built as a software engineering portfolio project, PharmacyOS emphasizes clean architecture, reliable data management, secure workflows, maintainable code, and automated testing.
 
-**Design milestone v0.3** — Single-pharmacy educational simulation using synthetic data only. See the [database contract](Documents/Architecture/database-constraints-specification.md), [ERD](Documents/Architecture/pharmacyos-database-erd.mmd) and [requirements](Documents/Requirements/software-requirements-specification.md).
+**Design milestone v0.4** — Single-pharmacy educational simulation using synthetic data only. See the [database contract](Documents/Architecture/database-constraints-specification.md), [ERD](Documents/Architecture/pharmacyos-database-erd.mmd) and [requirements](Documents/Requirements/software-requirements-specification.md).
 
 Project Vision
 
@@ -89,12 +89,12 @@ Planned
 Prescription Workflow
 
 1. Validate the prescription and open cycle 0.
-2. Check stock provisionally and prepare a full or partial dispensing.
+2. Check stock provisionally without reservations. A technician prepares whole units and freezes the USD gross amount using the concept demo unit price.
 3. Optionally simulate insurance and retain every attempt.
-4. Obtain pharmacist verification and confirm coverage or explicit self-pay.
-5. Recheck eligibility and stock under lock. Commit stock movements, dispensing, cycle changes, invoice and audit together.
+4. Obtain pharmacist verification. An active pharmacist confirms simulated approval or explicit self-pay after no claim or rejection. Keep every attempt. Claim reversals are deferred.
+5. At pharmacist release recheck eligibility and package ancestry under lock. Allocate matching lots by earliest expiry and record the release actor, role and time. Commit stock movements, dispensing, cycle changes, invoice and audit together.
 6. Continue partials until the cycle is full. Open the next authorized refill or mark the prescription exhausted.
-7. Record simulated collections and refunds separately.
+7. Record simulated collections and refunds separately. Outstanding USD equals gross less approval less collections plus refunds and receipt corrections.
 
 Technology Stack
 
@@ -192,64 +192,16 @@ Auditability.
 
 Automated testing.
 
-Project Structure
+## Project structure
 
-The proposed repository structure:
+The proposed module layout follows PROBOOKPC’s `Documents/tempchat/structureproposal`. These paths describe future work only.
 
-PharmacyOS/
-│
-├── backend/
-│   ├── src/
-│   │   └── pharmacyos/
-│   │       ├── api/
-│   │       │   └── v1/
-│   │       ├── application/
-│   │       │   ├── patients/
-│   │       │   ├── prescriptions/
-│   │       │   ├── inventory/
-│   │       │   ├── insurance/
-│   │       │   └── dispensing/
-│   │       ├── domain/
-│   │       │   ├── patients/
-│   │       │   ├── prescriptions/
-│   │       │   ├── medications/
-│   │       │   ├── inventory/
-│   │       │   └── billing/
-│   │       ├── infrastructure/
-│   │       │   ├── database/
-│   │       │   ├── repositories/
-│   │       │   ├── authentication/
-│   │       │   └── integrations/
-│   │       └── shared/
-│   │
-│   ├── tests/
-│   │   ├── unit/
-│   │   ├── integration/
-│   │   ├── api/
-│   │   └── security/
-│   │
-│   └── pyproject.toml
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── hooks/
-│   │   └── types/
-│   └── package.json
-│
-├── docs/
-│   ├── architecture/
-│   ├── database/
-│   ├── api/
-│   ├── requirements/
-│   └── testing/
-│
-├── scripts/
-├── docker-compose.yml
-├── .gitignore
-└── README.md
+- `backend/app/api/v1/` exposes commands. `core/` handles security, permissions and audit.
+- `backend/app/modules/` groups employees, patients, prescribers, medications, prescriptions, dispensing, inventory, insurance, billing and payments. Keep domain rules and repository interfaces within each module.
+- `backend/app/database/` manages connections and sessions. Dispensing coordinates one release transaction across modules using that session. Shared idempotency and event handling live in `backend/app/shared/`. Modules cannot commit release steps independently.
+- `backend/migrations/`, `backend/tests/`, `frontend/` and `Documents/` separate schema history, tests, UI and documentation.
+
+Prescriptions identify concepts. Manufacturer products identify packages with optional NDC. Lots reference packages and snapshot their whole-unit conversion. A changed conversion requires a new package ID. Every receipt carries its own USD acquisition unit cost. V1 counts intact tablets, capsules and indivisible items only.
 
 Development Roadmap
 

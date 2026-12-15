@@ -2,7 +2,7 @@
 
 **Project:** PharmacyOS  
 **Document:** Software Requirements Specification (SRS)  
-**Version:** 0.3
+**Version:** 0.4
 **Status:** Design reviewed
 **Author:** Johnson Alexander Martinez  
 **Target Platform:** Web Application  
@@ -179,7 +179,7 @@ Functional requirements describe what PharmacyOS must do.
 
 **FR-MED-002:** Each medication shall have a unique internal identifier.
 
-**FR-MED-003:** The system shall support medication name, generic name, strength, dosage form, manufacturer, and applicable NDC information.
+**FR-MED-003:** Prescribe a medication concept by ID with name, generic name, strength, dosage form and dispensing unit. Link manufacturer products to concepts, packages with optional NDC to products and lots to packages.
 
 **FR-MED-004:** The system shall allow authorized employees to search the medication catalog.
 
@@ -253,7 +253,7 @@ Functional requirements describe what PharmacyOS must do.
 
 **FR-DSP-004:** The system shall require pharmacist verification before final dispensing.
 
-**FR-DSP-005:** The system shall record the verifying pharmacist.
+**FR-DSP-005:** Record the preparing technician and separate verification and release evidence. Each action requires current backend authority. Only active pharmacists may verify or release. The same pharmacist may do both. Preserve each actor, time and observed role.
 
 **FR-DSP-006:** The system shall record the quantity dispensed.
 
@@ -267,7 +267,7 @@ Functional requirements describe what PharmacyOS must do.
 
 **FR-BILL-001:** The system shall generate an invoice associated with a dispensing transaction.
 
-**FR-BILL-002:** The system shall calculate simulated medication costs.
+**FR-BILL-002:** Freeze USD gross_amount at preparation as whole quantity times the concept demo_unit_price. Copy it unchanged to the invoice on release.
 
 **FR-BILL-003:** The system shall deduct simulated approved coverage from patient responsibility without recording a receipt.
 
@@ -405,16 +405,20 @@ Performance targets will be validated through repeatable tests rather than assum
 
 ---
 
-## 6.1 Mandatory workflow rules for v0.3
+## 6.1 Mandatory workflow rules for v0.4
 
 The [database contract](../Architecture/database-constraints-specification.md) defines the exact constraints, lock order, retry behavior and formulas for these requirements. V1 follows ADR-001 and serves one pharmacy per installation.
 
 - **BR-016** Validate before creating ACTIVE with cycle 0. Each cycle permits quantity_authorized in total across COMPLETED dispensings. At equality open the next cycle through refills_authorized inclusive. Only a full final cycle means EXHAUSTED. CANCELLED and EXPIRED void pending work and block all further fills. Dates are inclusive in UTC.
 - **BR-017** Stock checks during preparation are advisory. Allow one pending dispensing per open cycle. Require PREPARED then VERIFIED with immutable active pharmacist evidence before COMPLETED. Rejection voids the preparation.
-- **BR-018** After preparation, optionally simulate a claim for the same patient. Keep all numbered attempts. Resubmit after rejection or explicitly choose SELF_PAY. No claim also requires explicit SELF_PAY. Approval selects INSURED.
+- **BR-018** After preparation, optionally simulate a claim for the same patient. Allow one logical claim per dispensing. Keep all numbered attempts. Defer claim reversals. Resubmit after rejection or explicitly choose SELF_PAY. No claim also requires explicit SELF_PAY. Approval selects INSURED.
 - **BR-019** At completion lock and recheck authority, prescription eligibility, remaining quantity, verification, billing path, medication, lot expiry and stock. Commit exact allocations, stock debits, movements, completion, cycle transitions, one invoice, audit and retry result together. Failure leaves no partial business effects.
-- **BR-020** Balance equals gross cost less simulated coverage less receipts plus refunds and downward receipt corrections. Record collections separately. Cap receipts at balance and cumulative reversals at the original same-invoice payment.
+- **BR-020** Balance equals gross amount less simulated coverage less receipts plus refunds and downward receipt corrections. Record collections separately. Cap receipts at balance and cumulative reversals at the original same-invoice payment.
 - **BR-021** Replay identical scoped requests, reject changed hashes and retry interrupted transactions safely with the same key. Audit is append-only with an employee ID exactly for employee events. Exclude sensitive details.
+- **BR-022** Release means completion. Store released_by, released_role and released_at only on COMPLETED. Keep verification evidence through subsequent role changes.
+- **BR-023** Use exact whole TABLET, CAPSULE or indivisible EACH counts. Reject fractions and overflow. Defer fractional dosing, volumes and weights. At receipt multiply whole package count by the immutable lot conversion snapshot. Changing conversion requires a new package ID. Record USD acquisition_unit_cost on every RECEIPT to at most six decimal places.
+- **BR-024** Never reserve stock. At release require active lot catalog ancestry matching the prescribed concept and conversion. Select unexpired lots by earliest expiry then lot ID across packages. Allocate exactly the requested units.
+
 
 ---
 
@@ -570,6 +574,7 @@ Any future real-world deployment would require appropriate legal, regulatory, se
 | Version | Description |
 |---|---|
 | 0.1 | Initial software requirements specification. |
+| 0.4 | Package conversion, receipt costs, price snapshots and pharmacist release evidence. |
 | 0.3 | Cycle limits, transactional completion, optional claims, settlement, authority and replay. See [scenario checks](../Architecture/database-constraints-specification.md#scenario-walkthroughs). |
 
 Future revisions must document requirement changes and their impact on architecture, implementation, and testing.
