@@ -1,9 +1,10 @@
-import hashlib
 import hmac
 import json
+import os
+import re
 from uuid import uuid4
 
-from app.config import signing_key
+from app.config import digest_id, digest_key
 from app.core.exceptions import require
 
 
@@ -14,9 +15,12 @@ def claim(db, scope, key, body):
         sort_keys=True,
         separators=(",", ":"),
     )
-    digest = hmac.new(
-        signing_key().encode(), canonical.encode(), hashlib.sha256
-    ).hexdigest()
+    identifier = digest_id()
+    secret = digest_key(identifier)
+    require(secret is not None, "digest_key_unavailable", 503)
+    digest = (
+        f"v1:{identifier}:" + hmac.digest(secret, canonical.encode(), "sha256").hex()
+    )
     id = uuid4()
     inserted = db.execute(
         """insert into idempotency_records
@@ -35,12 +39,24 @@ def claim(db, scope, key, body):
         scope=scope,
         key=key,
     )
-    return None, (prior, digest)
+    return None, (prior, canonical.encode())
 
 
 def replay(pair):
-    prior, digest = pair
-    require(hmac.compare_digest(prior["request_hash"], digest), "key_conflict")
+    prior, canonical = pair
+    stored = prior["request_hash"]
+    if re.fullmatch(r"[a-f0-9]{64}", stored):
+        # Original unprefixed SHA-256 HMACs used the former token secret.
+        secret = os.getenv("LEGACY_IDEMPOTENCY_KEY", "").encode()
+        expected = stored
+    else:
+        match = re.fullmatch(r"v1:([A-Z0-9_]{1,32}):([a-f0-9]{64})", stored)
+        require(match is not None and match[1] != "ID", "unknown_digest_format", 503)
+        secret = digest_key(match[1])
+        expected = match[2]
+    require(secret, "digest_key_unavailable", 503)
+    actual = hmac.digest(secret, canonical, "sha256").hex()
+    require(hmac.compare_digest(expected, actual), "key_conflict")
     return json.loads(prior["response_reference"])
 
 

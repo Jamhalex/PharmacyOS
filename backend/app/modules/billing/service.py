@@ -21,5 +21,10 @@ def detail(db, id):
     return settlement(db.one(TOTALS + " where i.id=:id", id=id))
 
 
-def invoices(db):
-    return [settlement(row) for row in db.rows(TOTALS + " order by i.created_at desc")]
+def invoices(db, offset, limit):
+    rows = db.rows(
+        TOTALS + " order by i.created_at desc,i.id limit :limit offset :offset",
+        limit=limit,
+        offset=offset,
+    )
+    return [settlement(row) for row in rows]

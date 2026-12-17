@@ -1,12 +1,10 @@
-from uuid import UUID
-
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header
 
 from app.api.schemas import Input, Target
+from app.api.v1.reads import router as read_router
 from app.core.permissions import ADMIN, CASH, PHARM, TECH
 from app.core.security import identity
-from app.core.unit_of_work import read, run
-from app.modules.billing import service as billing
+from app.core.unit_of_work import run
 from app.modules.dispensing import schemas as dsp
 from app.modules.dispensing import service as dispensing
 from app.modules.employees import schemas as emp
@@ -25,8 +23,6 @@ from app.modules.prescribers import schemas as pres
 from app.modules.prescribers import service as prescribers
 from app.modules.prescriptions import schemas as rx
 from app.modules.prescriptions import service as prescriptions
-from app.modules.prescriptions.repository import history as patient_history
-from app.modules.reporting import service as reports
 
 router = APIRouter(prefix="/api/v1")
 
@@ -80,77 +76,4 @@ command("dispensings/release", dsp.Release, PHARM, dispensing.release)
 command("payments", pay.Payment, CASH, payments.collect)
 command("payments/adjustments", pay.Adjustment, CASH, payments.reverse)
 
-
-def collection(name, table, *roles):
-    def endpoint(
-        actor=Depends(identity),
-        q: str = Query("", max_length=80),
-        offset: int = Query(0, ge=0),
-        limit: int = Query(50, ge=1, le=200),
-    ):
-        return read(
-            actor, roles, lambda db: reports.listing(db, table, q, offset, limit)
-        )
-
-    router.add_api_route(
-        "/" + name, endpoint, methods=["GET"], name="list_" + table, tags=[name]
-    )
-
-
-collection("employees", "employees", ADMIN)
-collection("audit", "audit_events", ADMIN)
-for name, table in {
-    "patients": "patients",
-    "prescribers": "prescribers",
-    "medications": "medications",
-    "products": "medication_products",
-    "packages": "medication_packages",
-    "prescriptions": "prescriptions",
-    "cycles": "fill_cycles",
-    "dispensings": "dispensings",
-    "inventory/lots": "inventory_lots",
-    "inventory/movements": "inventory_transactions",
-    "inventory/allocations": "dispensing_lot_allocations",
-    "plans": "insurance_plans",
-    "enrollments": "patient_insurance",
-    "claims": "insurance_claims",
-    "attempts": "insurance_claim_attempts",
-}.items():
-    collection(name, table, TECH, PHARM)
-collection("payments", "payments", CASH)
-collection("payments/adjustments", "payment_adjustments", CASH)
-
-
-@router.get("/prescriptions/{id}")
-def prescription(id: UUID, actor=Depends(identity)):
-    return read(actor, (TECH, PHARM), lambda db: prescriptions.detail(db, id))
-
-
-@router.get("/patients/{id}/prescriptions")
-def history(id: UUID, actor=Depends(identity)):
-    return read(actor, (TECH, PHARM), lambda db: patient_history(db, id))
-
-
-@router.get("/invoices/{id}")
-def invoice(id: UUID, actor=Depends(identity)):
-    return read(actor, (CASH, PHARM), lambda db: billing.detail(db, id))
-
-
-@router.get("/invoices")
-def invoices(actor=Depends(identity)):
-    return read(actor, (CASH, PHARM), billing.invoices)
-
-
-@router.get("/reports/inventory")
-def inventory_report(actor=Depends(identity)):
-    return read(actor, (TECH, PHARM, ADMIN), reports.stock)
-
-
-@router.get("/reports/activity")
-def activity(actor=Depends(identity)):
-    return read(actor, (ADMIN, PHARM), reports.activity)
-
-
-@router.get("/reports/financial")
-def financial(actor=Depends(identity)):
-    return read(actor, (ADMIN, CASH), reports.financial)
+router.include_router(read_router)

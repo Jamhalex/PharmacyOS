@@ -22,4 +22,7 @@ alembic upgrade head
 alembic current
 export DATABASE_URL="postgresql://pharmacy_test@/postgres?host=$PGHOST"
 export SIGNING_KEY="$(python -c 'import secrets;print(secrets.token_hex(48))')"
+export IDEMPOTENCY_KEY_ID=TEST
+export IDEMPOTENCY_KEY_TEST="$(python -c 'import secrets;print(secrets.token_hex(48))')"
+unset LEGACY_IDEMPOTENCY_KEY
 python -m pytest -q --tb=short "$@"

@@ -4,10 +4,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.routes import router
-from app.config import signing_key
+from app.config import validate_keys
 from app.core.exceptions import Rejected
 
-signing_key()
+validate_keys()
 app = FastAPI(title="PharmacyOS synthetic simulation", version="0.4")
 app.include_router(router)
 
